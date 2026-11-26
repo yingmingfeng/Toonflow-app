@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Toonflow</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f8;
+        --card: #ffffff;
+        --text: #1b1b1f;
+        --muted: #6b6b76;
+        --line: #00000012;
+        --accent: #4f46e5;
+        --ok: #12805c;
+        --warn: #a35a00;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #131316;
+          --card: #1c1c21;
+          --text: #ececf1;
+          --muted: #9a9aa6;
+          --line: #ffffff14;
+          --accent: #8b87ff;
+          --ok: #4ade80;
+          --warn: #f0b05a;
+        }
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        background: var(--bg);
+        color: var(--text);
+        font: 14px/1.65 system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .wrap { width: 100%; max-width: 560px; }
+      .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 22px 24px;
+      }
+      h1 { margin: 0 0 6px; font-size: 18px; font-weight: 600; }
+      p { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+      .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      button {
+        font: inherit;
+        font-size: 13px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: transparent;
+        color: var(--text);
+        padding: 7px 14px;
+        cursor: pointer;
+      }
+      button:hover { border-color: var(--accent); color: var(--accent); }
+      button.primary {
+        background: var(--accent);
+        border-color: transparent;
+        color: #fff;
+      }
+      button.primary:hover { color: #fff; opacity: 0.92; }
+      code {
+        background: var(--line);
+        border-radius: 4px;
+        padding: 1px 5px;
+        font-family: ui-monospace, Menlo, Consolas, monospace;
+        font-size: 12px;
+      }
+      .status {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        margin-bottom: 16px;
+      }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+      .dot.ok { background: var(--ok); }
+      .dot.warn { background: var(--warn); }
+      .hint { margin-top: 16px; font-size: 12px; color: var(--muted); }
+      .hint pre {
+        background: var(--line);
+        border-radius: 8px;
+        padding: 10px 12px;
+        overflow-x: auto;
+        font-size: 12px;
+        margin: 8px 0 0;
+      }
+      #frame-area { display: none; margin-top: 16px; }
+      #frame-area iframe {
+        width: 100%;
+        height: 62vh;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card">
+        <h1>Toonflow</h1>
+        <p>AI 短剧 / 漫剧工作台。插件负责在本机服务之上开一个工作区。</p>
+
+        <div class="status">
+          <span class="dot" id="dot"></span>
+          <span id="status-text">正在检测本机服务…</span>
+        </div>
+
+        <div class="row">
+          <button class="primary" id="open-inline" disabled>在标签内打开</button>
+          <button id="open-browser" disabled>用系统浏览器打开</button>
+          <button id="retry">重新检测</button>
+        </div>
+
+        <div class="hint" id="hint"></div>
+        <div id="frame-area"><iframe id="frame" title="Toonflow 工作区"></iframe></div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var host = window.dida || null;
+        var DEFAULT_PORT = 3000;
+        var CANDIDATES = [3000, 10588, 8080];
+        var STORE_KEY = 'toonflow-server-origin';
+
+        var dot = document.getElementById('dot');
+        var statusText = document.getElementById('status-text');
+        var hint = document.getElementById('hint');
+        var inlineBtn = document.getElementById('open-inline');
+        var browserBtn = document.getElementById('open-browser');
+        var retryBtn = document.getElementById('retry');
+        var frameArea = document.getElementById('frame-area');
+        var frame = document.getElementById('frame');
+
+        function readOrigin() {
+          try {
+            return window.localStorage.getItem(STORE_KEY) || '';
+          } catch (error) {
+            return '';
+          }
+        }
+
+        function saveOrigin(origin) {
+          try {
+            window.localStorage.setItem(STORE_KEY, origin);
+          } catch (error) {
+            /* 隐私模式下忽略 */
+          }
+        }
+
+        function setState(kind, text) {
+          dot.className = 'dot' + (kind ? ' ' + kind : '');
+          statusText.textContent = text;
+        }
+
+        /** 探活：只要同源地址能返回任意 HTTP 响应就认为服务在跑。 */
+        function probe(origin) {
+          var controller = new AbortController();
+          var timer = setTimeout(function () {
+            controller.abort();
+          }, 1500);
+          return fetch(origin + '/', {
+            method: 'GET',
+            mode: 'cors',
+            signal: controller.signal,
+          })
+            .then(function () {
+              clearTimeout(timer);
+              return true;
+            })
+            .catch(function () {
+              clearTimeout(timer);
+              // 连接被拒 / 超时 / DNS 失败都算「服务没跑」。
+              // 不把 CORS 报错当活：插件页已经关掉 webSecurity，正常不会出现，
+              // 一旦出现更可能是本地代理在瞎应答，宁可判死让用户去查端口。
+              return false;
+            });
+        }
+
+        function detect() {
+          setState('', '正在检测本机服务…');
+          inlineBtn.disabled = true;
+          browserBtn.disabled = true;
+          hint.innerHTML = '';
+
+          var saved = readOrigin();
+          var origins = [];
+          if (saved) origins.push(saved);
+          CANDIDATES.forEach(function (port) {
+            var origin = 'http://127.0.0.1:' + port;
+            if (origins.indexOf(origin) < 0) origins.push(origin);
+          });
+
+          var index = 0;
+          function next() {
+            if (index >= origins.length) {
+              setState('warn', '没检测到 Toonflow 服务');
+              hint.innerHTML =
+                '请先在本机启动服务，然后在 dida 标签里点「重新检测」：' +
+                '<pre>cd D:\\workspace\\Toonflow-app\nnpm run start:server\n# 或：bun run --filter @toonflow/server dev</pre>' +
+                '默认端口 <code>' + DEFAULT_PORT + '</code>，可用环境变量 <code>TOONFLOW_SERVER_PORT</code> 改。';
+              return;
+            }
+            var origin = origins[index++];
+            probe(origin).then(function (alive) {
+              if (!alive) {
+                next();
+                return;
+              }
+              saveOrigin(origin);
+              setState('ok', '已连接 ' + origin);
+              inlineBtn.disabled = false;
+              browserBtn.disabled = false;
+              inlineBtn.dataset.origin = origin;
+              browserBtn.dataset.origin = origin;
+              hint.innerHTML =
+                '若「在标签内打开」是空白，说明服务端禁止被 iframe 嵌入（X-Frame-Options / CSP），' +
+                '改用系统浏览器打开即可。';
+            });
+          }
+          next();
+        }
+
+        inlineBtn.addEventListener('click', function () {
+          var origin = inlineBtn.dataset.origin;
+          if (!origin) return;
+          frameArea.style.display = 'block';
+          frame.src = origin + '/';
+          setState('ok', '正在标签内加载 ' + origin);
+        });
+
+        browserBtn.addEventListener('click', function () {
+          var origin = browserBtn.dataset.origin;
+          if (!origin) return;
+          if (host && host.shellOpenExternal) {
+            host.shellOpenExternal(origin + '/');
+          } else {
+            window.open(origin + '/', '_blank');
+          }
+        });
+
+        retryBtn.addEventListener('click', function () {
+          frameArea.style.display = 'none';
+          frame.src = 'about:blank';
+          detect();
+        });
+
+        frame.addEventListener('load', function () {
+          if (frame.src && frame.src !== 'about:blank') {
+            setState('ok', '已在本标签打开 Toonflow');
+          }
+        });
+
+        detect();
+      })();
+    </script>
+  </body>
+</html>

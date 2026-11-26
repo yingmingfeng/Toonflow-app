@@ -1,0 +1,30 @@
+{
+  "name": "toonflow",
+  "pluginName": "Toonflow",
+  "description": "AI 短剧/漫剧工作台：连接本机运行的 Toonflow 服务，在 dida 标签里直接开工作区",
+  "version": "1.0.0",
+  "author": "HBAI-Ltd (Toonflow) / dida 插件化",
+  "logo": "logo.svg",
+  "main": "index.html",
+  "entryUrl": "../build/web/index.html",
+  "development": "http://127.0.0.1:3000/",
+  "devServer": {
+    "command": "E:\\nvm\\global\\node_modules\\bun\\bin\\bun.exe",
+    "args": ["run", "start:server"],
+    "cwd": "..",
+    "healthcheck": "/",
+    "startupTimeoutMs": 30000
+  },
+  "pluginType": "ui",
+  "category": "tools",
+  "apiProfile": "bridge",
+  "height": 800,
+  "permissions": ["shell.open", "storage"],
+  "features": [
+    {
+      "code": "toonflow",
+      "explain": "打开 Toonflow 工作台",
+      "cmds": ["toonflow", "短剧", "漫剧", "小说改剧本"]
+    }
+  ]
+}
