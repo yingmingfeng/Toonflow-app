@@ -7,19 +7,20 @@
   "logo": "logo.svg",
   "main": "index.html",
   "entryUrl": "../build/web/index.html",
-  "development": "http://127.0.0.1:3000/",
+  "development": "http://127.0.0.1:13711/",
+  "developmentBackend": "http://127.0.0.1:13710/",
   "devServer": {
     "command": "E:\\nvm\\global\\node_modules\\bun\\bin\\bun.exe",
-    "args": ["run", "start:server"],
+    "args": ["run", "dev"],
     "cwd": "..",
     "healthcheck": "/",
-    "startupTimeoutMs": 30000
+    "startupTimeoutMs": 60000
   },
   "pluginType": "ui",
   "category": "tools",
   "apiProfile": "bridge",
   "height": 800,
-  "permissions": ["shell.open", "storage"],
+  "permissions": ["shell.open", "storage", "dialog.open"],
   "features": [
     {
       "code": "toonflow",

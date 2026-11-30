@@ -3,7 +3,8 @@ import { createApp } from "./app";
 import config from "../../../electrobun.config";
 
 const startTime = Date.now();
-const realPort = Number(process.env.TOONFLOW_SERVER_PORT || 3000);
+// 默认端口避开 3000/8080 等公共默认端口，减少与其它本地服务冲突。
+const realPort = Number(process.env.TOONFLOW_SERVER_PORT || 13710);
 if (!Number.isInteger(realPort) || realPort < 1 || realPort > 65535) throw new Error("TOONFLOW_SERVER_PORT 必须是 1–65535 之间的整数");
 // 源码位于 apps/server/src，生产构建位于 build/server，均从文件位置定位根目录。
 const fromSource = import.meta.path.endsWith(".ts");

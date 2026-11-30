@@ -29,7 +29,7 @@
     "packages/ext/*"
   ],
   "scripts": {
-    "dev": "bun run --filter '@toonflow/web' --filter '@toonflow/server' dev",
+    "dev": "bun scripts/dev-all.mjs",
     "dev:web": "bun run --filter '@toonflow/web' dev",
     "dev:server": "bun run --filter '@toonflow/server' dev",
     "dev:desktop": "bun run --filter '@toonflow/desktop' dev",

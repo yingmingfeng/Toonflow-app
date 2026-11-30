@@ -8,7 +8,7 @@ import desktopConfig from "../../electrobun.config.ts";
 import postcssConfig from "../../postcss.config.ts";
 import { i18nPlugin } from "@toonflow/i18n/vite";
 
-const serverOrigin = `http://127.0.0.1:${process.env.TOONFLOW_SERVER_PORT || 3000}`;
+const serverOrigin = `http://127.0.0.1:${process.env.TOONFLOW_SERVER_PORT || 13710}`;
 
 export default defineConfig(({ command }) => ({
   css: { postcss: postcssConfig },
@@ -16,6 +16,11 @@ export default defineConfig(({ command }) => ({
     "import.meta.env.appVersion": JSON.stringify(desktopConfig.app.version),
   },
   server: {
+    // 开发前端固定端口，避开 5173 等 Vite 默认端口被其它 dev server 占用。
+    // strictPort：端口被占时直接报错，而不是静默换端口（换了端口 dida 清单里的
+    // development 就对不上，标签会白屏）。
+    port: Number(process.env.TOONFLOW_WEB_PORT || 13711),
+    strictPort: true,
     proxy: {
       "/mcp": { target: serverOrigin, changeOrigin: false },
       "/a2a": { target: serverOrigin, changeOrigin: false },

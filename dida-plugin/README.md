@@ -10,15 +10,16 @@ Toonflow 是 Bun + Vue 的全栈工程。生产构建后，`apps/server` 在同�
 - 同源 `/api/*` 接口；
 - Agent、项目文件、任务队列、FFmpeg 等后端能力。
 
-因此插件不需要复制前端文件，也不需要 iframe。开发模式通过 `development` 声明 URL，通过 `devServer` 描述启动命令：
+因此插件不需要复制前端文件，也不需要 iframe。开发模式通过 `development` 声明前端入口、`developmentBackend` 声明后端服务，通过 `devServer` 描述启动命令（端口刻意避开 5173/3000 等常见默认端口）：
 
 ```json
 {
   "entryUrl": "../build/web/index.html",
-  "development": "http://127.0.0.1:3000/",
+  "development": "http://127.0.0.1:13711/",
+  "developmentBackend": "http://127.0.0.1:13710/",
   "devServer": {
     "command": "bun",
-    "args": ["run", "start:server"],
+    "args": ["run", "dev"],
     "cwd": "..",
     "healthcheck": "/"
   }
