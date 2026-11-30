@@ -70,6 +70,27 @@ export function isCanvasFileDrag(event: DragEvent) {
   return event.dataTransfer?.types.some(type => type === assetDragType || type === "Files") ?? false;
 }
 
+/**
+ * 拖入的条目是否是 libtv 导出包（.zip 或文件夹）。
+ *
+ * 为什么单独判：浏览器拿不到拖入文件夹的绝对路径，必须借宿主（dida）的
+ * getPathForFile 取磁盘路径再交给本机服务导入；普通媒体文件仍走原有上传流程。
+ * 返回候选的绝对路径（取不到返回 null，此时按普通文件处理并给出提示）。
+ */
+export function detectLibtvDrop(event: DragEvent): { path: string; name: string } | null {
+  const files = Array.from(event.dataTransfer?.files ?? []);
+  const file = files[0];
+  if (!file) return null;
+  const isZip = /\.zip$/i.test(file.name);
+  // 拖入文件夹时 Chromium 给的是一个 size=0、type 为空的条目。
+  const looksLikeFolder = file.size === 0 && !file.type;
+  if (!isZip && !looksLikeFolder) return null;
+  const getPath = (window as unknown as { dida?: { getPathForFile?: (f: File) => string } }).dida?.getPathForFile;
+  const path = getPath ? getPath(file) : "";
+  if (!path) return null;
+  return { path, name: file.name || "libtv 画布" };
+}
+
 type CanvasFileContext = {
   directory: string;
   availableNodes: { type: string }[];

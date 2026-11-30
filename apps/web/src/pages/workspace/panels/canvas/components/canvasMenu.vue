@@ -5,6 +5,18 @@
         <el-input v-model="projectNameDraft" class="workspaceNameInput" :style="{ '--workspaceName': JSON.stringify(projectNameDraft || ' ') }" size="small" :title="directory" :disabled="!workspaceStore.project" aria-label="项目名称"
           @keydown.stop @keydown.enter="saveProjectName" @keydown.esc.prevent="projectNameDraft = workspaceName" @blur="saveProjectName" />
         <el-divider direction="vertical" />
+        <el-button
+          class="importLibtvButton"
+          text
+          :loading="libtvImporting"
+          :disabled="libtvImporting || !directory"
+          title="导入 libtv 画布"
+          aria-label="导入 libtv 画布"
+          @click="importLibtvCanvas">
+          <icon-package-import :size="16" aria-hidden="true" />
+          <span>导入 libtv 画布</span>
+        </el-button>
+        <el-divider direction="vertical" />
         <el-popover v-model:visible="canvasListVisible" trigger="click" placement="bottom-start" :width="320" :showArrow="false" :disabled="!directory">
           <template #reference>
             <el-button class="canvasTrigger" text :loading="busy" :disabled="busy || !directory" aria-label="切换画布" :aria-expanded="canvasListVisible">
@@ -76,11 +88,12 @@ import { locale, translate } from "@toonflow/i18n/vue";
 import { computed, inject, nextTick, onBeforeUnmount, ref, shallowRef, watch, type ShallowRef } from "vue";
 import { Panel, useVueFlow, type FlowExportObject } from "@vue-flow/core";
 import { ElMessage, ElMessageBox, type DropdownInstance, type FilterNodeMethodFunction, type InputInstance, type LoadFunction, type TreeInstance } from "element-plus";
-import { IconVector, IconCheck, IconChevronDown, IconChevronUp, IconChevronRight, IconDots, IconFolder, IconFolderOpen, IconFolderPlus, IconPlus, IconSearch } from "@tabler/icons-vue";
+import { IconVector, IconCheck, IconChevronDown, IconChevronUp, IconChevronRight, IconDots, IconFolder, IconFolderOpen, IconFolderPlus, IconPlus, IconSearch, IconPackageImport } from "@tabler/icons-vue";
 import { useWorkspaceStore } from "@/stores/workspace";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import { getCanvasAssetDirectories, isCanvasFile } from "@/pages/workspace/canvasFile";
 import { findRemainingCanvas } from "../canvasFiles";
+import { libtvImport, requestLibtvImport } from "../libtvImport";
 import { providerBalances, refreshProviderBalance } from "@/lib/providerBilling";
 
 const props = defineProps<{
@@ -552,6 +565,60 @@ async function addCanvas(name?: string, signal?: AbortSignal): Promise<string> {
   }
 }
 
+const libtvImporting = ref(false);
+
+/**
+ * 选择 libtv 导出包来源路径。
+ *
+ * 优先用 dida 宿主注入的原生选择框（window.dida.showOpenDialog → Electron dialog，
+ * 即系统标准样式）；没有 dida（纯浏览器/桌面壳外的开发环境）才回退到服务端的
+ * 目录选择接口。原生框只支持「选文件夹」或「选文件」二选一，这里先给文件夹
+ * （导出器默认产出），zip 走拖拽；需要按钮直接选 zip 时按下面的 openFile 分支。
+ */
+async function pickLibtvSource(): Promise<string | null> {
+  const dida = (window as unknown as { dida?: { showOpenDialog?: (options: unknown) => Promise<unknown> } }).dida;
+  if (dida?.showOpenDialog) {
+    const selected = await dida.showOpenDialog({
+      title: "选择 libtv 导出包（文件夹，或直接拖入 zip）",
+      properties: ["openDirectory"],
+    });
+    // Electron 返回 string[]（取消时为 undefined/空数组）。
+    if (Array.isArray(selected) && selected.length) return String(selected[0]);
+    return null;
+  }
+  const { data } = await axios.post<{ code: number; data: { native: boolean; directory: string | null } }>(
+    "/api/workspaces/selectDirectory", null, { headers: { "x-toonflow-workspace": "1" } },
+  );
+  return data.data?.directory ?? null;
+}
+
+async function importLibtvCanvas() {
+  // 与拖拽入口共用同一把锁：导入中任何入口再触发都直接忽略，避免导入两遍。
+  if (libtvImporting.value || libtvImport.active || !props.directory) return;
+  const directory = props.directory;
+  libtvImporting.value = true;
+  try {
+    const sourcePath = await pickLibtvSource();
+    if (!sourcePath) return;
+    checkCanvasDirectory(directory);
+    const imported = await requestLibtvImport(directory, sourcePath);
+    if (!imported) return;
+    checkCanvasDirectory(directory);
+    await getCanvases(treeController.signal);
+    checkCanvasDirectory(directory);
+    canvases.value = [...canvases.value, { id: imported.id, name: imported.name }];
+    if (props.activateCanvas) await props.activateCanvas(imported.id);
+    else await applyCanvas(imported.id, directory);
+    canvasListVisible.value = false;
+    ElMessage.success(`已导入 libtv 画布：${imported.nodes} 个节点、${imported.assets} 个素材`);
+  } catch (err) {
+    if (axios.isAxiosError<{ message?: string }>(err)) ElMessage.error(err.response?.data?.message || "导入 libtv 画布失败");
+    else if (err instanceof Error && err.message !== "cancel") ElMessage.error(err.message);
+  } finally {
+    libtvImporting.value = false;
+  }
+}
+
 async function handleAddCanvas() {
   if (pickerBusy.value || editingId.value !== null || folderDraft.value !== null || !props.directory) return;
   const directory = props.directory;
@@ -967,6 +1034,13 @@ defineExpose({ getCanvases, peekCanvases, initialized, addCanvas, switchCanvas, 
       font-size: 13px;
       :deep(> span) { display: flex; align-items: center; gap: 4px; min-width: 0; }
       span { min-width: 0; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+    }
+
+    .importLibtvButton {
+      height: 28px;
+      padding: 0 6px;
+      font-size: 13px;
+      :deep(> span) { display: flex; align-items: center; gap: 4px; }
     }
 
   }
