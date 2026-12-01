@@ -42,6 +42,18 @@ export default function useWorkspaceFiles(directory?: MaybeRefOrGetter<string | 
     return data;
   }
 
+  function fileQuery(path: string, endpoint: string) {
+    return `${endpoint}?${new URLSearchParams({ directory: getDirectory(), path })}`;
+  }
+
+  function readUrl(path: string) {
+    return fileQuery(path, "/api/workspaces/files/read");
+  }
+
+  function videoThumbnailUrl(path: string) {
+    return fileQuery(path, "/api/workspaces/files/videoThumbnail");
+  }
+
   async function importImage(url: string) {
     const { data } = await client.post<{ data: { path: string; mimeType: string } }>("/importImage", { directory: getDirectory(), url });
     return data.data;
@@ -163,5 +175,5 @@ export default function useWorkspaceFiles(directory?: MaybeRefOrGetter<string | 
   }
 
   // ACT: 当前目录逐次读取；跨 await 或防抖的操作传入目录字符串，固定本次目标。
-  return { list, read, importImage, cloneProject, exportZip, acquireUrl, readText, readJson, readTextSnapshot, writeTextSnapshot, write, writeJson, rename, copy, reveal, remove, mkdir };
+  return { list, read, readUrl, videoThumbnailUrl, importImage, cloneProject, exportZip, acquireUrl, readText, readJson, readTextSnapshot, writeTextSnapshot, write, writeJson, rename, copy, reveal, remove, mkdir };
 }

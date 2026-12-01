@@ -220,9 +220,12 @@ import route217 from "./routes/workspaces/files/read";
 import route218 from "./routes/workspaces/files/remove";
 import route219 from "./routes/workspaces/files/rename";
 import route220 from "./routes/workspaces/files/reveal";
-import route221 from "./routes/workspaces/files/write";
-import route222 from "./routes/workspaces/list";
-import route223 from "./routes/workspaces/selectDirectory";
+import route221 from "./routes/workspaces/files/videoThumbnail";
+import route222 from "./routes/workspaces/files/write";
+import route223 from "./routes/workspaces/importLibtv";
+import route224 from "./routes/workspaces/libtvAsset";
+import route225 from "./routes/workspaces/list";
+import route226 from "./routes/workspaces/selectDirectory";
 
 export default (app: Express) => {
   app.use("/api/agent", route1);
@@ -445,7 +448,10 @@ export default (app: Express) => {
   app.use("/api/workspaces/files/remove", route218);
   app.use("/api/workspaces/files/rename", route219);
   app.use("/api/workspaces/files/reveal", route220);
-  app.use("/api/workspaces/files/write", route221);
-  app.use("/api/workspaces/list", route222);
-  app.use("/api/workspaces/selectDirectory", route223);
+  app.use("/api/workspaces/files/videoThumbnail", route221);
+  app.use("/api/workspaces/files/write", route222);
+  app.use("/api/workspaces/importLibtv", route223);
+  app.use("/api/workspaces/libtvAsset", route224);
+  app.use("/api/workspaces/list", route225);
+  app.use("/api/workspaces/selectDirectory", route226);
 }

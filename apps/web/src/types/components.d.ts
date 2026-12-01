@@ -107,6 +107,7 @@ declare module 'vue' {
     IconLibraryPhoto: typeof import('@tabler/icons-vue')['IconLibraryPhoto']
     IconLoader2: typeof import('@tabler/icons-vue')['IconLoader2']
     IconMovie: typeof import('@tabler/icons-vue')['IconMovie']
+    IconPackageImport: typeof import('@tabler/icons-vue')['IconPackageImport']
     IconPlayerPlayFilled: typeof import('@tabler/icons-vue')['IconPlayerPlayFilled']
     IconPlus: typeof import('@tabler/icons-vue')['IconPlus']
     IconSettings: typeof import('@tabler/icons-vue')['IconSettings']

@@ -23,7 +23,7 @@
       :node-types="nodeTypes"
       :snap-to-grid="snapEnabled"
       :snap-grid="[16, 16]"
-      :min-zoom="0.2"
+      :min-zoom="0.1"
       :max-zoom="8"
       :nodes-connectable="true"
       :connection-mode="ConnectionMode.Strict"
@@ -106,6 +106,17 @@
         :disabled="!canvasId || !project?.directory" />
       <nodeSearch ref="nodeSearchRef" :disabled="!active || settingsVisible || !canvasId || !project?.directory" />
     </vue-flow>
+    <!--
+      libtv 导入遮罩：挡住画布上的所有操作。
+      没有它时用户点完「导入」看不到任何反馈，会以为没生效再导入一次。
+    -->
+    <div v-if="libtvImport.active" class="libtvImportMask" role="status" aria-live="polite">
+      <div class="libtvImportCard">
+        <icon-loader2 class="libtvImportSpin" :size="22" aria-hidden="true" />
+        <div class="libtvImportTitle">{{ libtvImport.message || "正在导入 libtv 画布…" }}</div>
+        <div class="libtvImportHint">素材不复制，导入完成后可直接浏览</div>
+      </div>
+    </div>
     <el-dialog v-if="currentUser?.role !== 'user'" :modelValue="!!(assetSelection || assetPick)" class="referenceAssetDialog" title="全局素材库" width="min(1200px, 88vw)" alignCenter appendToBody destroyOnClose @update:modelValue="finishAssetSelection(); finishAssetPick()">
       <assetLibrary :modelValue="!!(assetSelection || assetPick)" expanded :canSelect="canSelectAsset" :selecting="assetSelecting" @select="selectAsset" />
     </el-dialog>
@@ -185,7 +196,8 @@ import { generalSettings, settingsStorage } from "@/stores/settings";
 import { getShortcutBindings, shortcutLabel, shortcutMatches, shortcutPressed } from "@/lib/canvasShortcuts";
 import useWorkspaceFiles from "@/lib/workspaceFiles";
 import anonymousData from "@/lib/anonymousData";
-import { createClipboardMediaFile, dropCanvasFiles, getCanvasFileType, getClipboardMediaFiles, importCanvasFiles, isCanvasFileDrag } from "./canvasDrop";
+import { createClipboardMediaFile, detectLibtvDrop, dropCanvasFiles, getCanvasFileType, getClipboardMediaFiles, importCanvasFiles, isCanvasFileDrag } from "./canvasDrop";
+import { libtvImport, requestLibtvImport } from "./libtvImport";
 import "@vue-flow/core/dist/style.css";
 import "@vue-flow/core/dist/theme-default.css";
 import "@vue-flow/minimap/dist/style.css";
@@ -674,6 +686,28 @@ function dragFilesOver(event: DragEvent) {
 async function dropFiles(event: DragEvent) {
   const directory = project.value?.directory;
   if (!directory || !dragFilesOver(event)) return;
+  // 先判 libtv 包：zip 或文件夹需要拿磁盘路径交本机服务导入，不能当媒体文件处理。
+  const libtv = detectLibtvDrop(event);
+  if (libtv) {
+    event.preventDefault();
+    // 与顶部按钮共用同一把锁：导入中忽略重复拖入（否则会导入两遍）。
+    if (libtvImport.active) return;
+    try {
+      const imported = await requestLibtvImport(directory, libtv.path, libtv.name.replace(/\.zip$/i, ""));
+      if (!imported) return;
+      ElMessage.success(`已导入 libtv 画布：${imported.nodes} 个节点、${imported.assets} 个素材`);
+      // 先刷新画布列表（新画布才会在菜单里出现），再切过去。
+      await canvasMenuRef.value?.getCanvases(canvasController.signal);
+      await props.activateCanvas?.(imported.id);
+    } catch (error) {
+      ElMessage.error(
+        axios.isAxiosError<{ message?: string }>(error)
+          ? error.response?.data?.message || "导入 libtv 画布失败"
+          : error instanceof Error ? error.message : "导入 libtv 画布失败",
+      );
+    }
+    return;
+  }
   try {
     await canvasHistory.batch(() => dropCanvasFiles(event, { directory, availableNodes: availableNodes.value, signal: canvasController.signal, flow }));
   } catch (error) {
@@ -1473,6 +1507,47 @@ const defaultEdgeOptions = markRaw({
     cursor: default;
   }
 
+  /* 导入遮罩：比浮层更高，确保挡住节点、工具栏与右键菜单 */
+  .libtvImportMask {
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--el-bg-color) 72%, transparent);
+    backdrop-filter: blur(2px);
+    cursor: progress;
+  }
+
+  .libtvImportCard {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 22px 28px;
+    border: 1px solid var(--el-border-color-lighter);
+    border-radius: 14px;
+    background: var(--el-bg-color-overlay);
+    box-shadow: var(--el-box-shadow-light);
+  }
+
+  .libtvImportSpin {
+    color: var(--el-color-primary);
+    animation: libtvSpin 1s linear infinite;
+  }
+
+  .libtvImportTitle {
+    color: var(--el-text-color-primary);
+    font-size: 13px;
+    line-height: 20px;
+  }
+
+  .libtvImportHint {
+    color: var(--el-text-color-placeholder);
+    font-size: 11px;
+    line-height: 16px;
+  }
+
   &.compositingEnabled :deep(.vue-flow__transformationpane) {
     will-change: transform;
   }
@@ -1520,5 +1595,9 @@ const defaultEdgeOptions = markRaw({
   height: 32px;
   padding: 0;
   transform: translate(-50%, -50%);
+}
+
+@keyframes libtvSpin {
+  to { transform: rotate(360deg); }
 }
 </style>

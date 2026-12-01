@@ -1,10 +1,14 @@
 <template>
-  <div class="groupNode" :class="{ selected, resizing: !!resize }">
+  <div
+    class="groupNode"
+    :class="{ selected, resizing: !!resize }"
+    :style="{ '--groupHue': groupHue }">
     <input
       v-if="editingLabel && !readOnly"
       ref="labelInput"
       v-model="labelDraft"
       class="groupLabelInput nodrag nopan"
+      :style="labelScaleStyle"
       aria-label="分组名称"
       @pointerdown.stop
       @mousedown.stop
@@ -14,7 +18,15 @@
       @keydown.enter="confirmLabel"
       @keydown.esc.prevent="editingLabel = false"
       @blur="saveLabel" />
-    <span v-else class="groupLabel" :tabindex="readOnly ? undefined : 0" :title="readOnly ? data.label || '分组' : `${data.label || '分组'}（双击编辑名称）`" @dblclick.stop="editLabel" @keydown.enter.stop.prevent="editLabel">
+    <span
+      v-else
+      class="groupLabel nodrag nopan"
+      :class="{ readonly: readOnly }"
+      :style="labelScaleStyle"
+      :tabindex="readOnly ? undefined : 0"
+      :title="readOnly ? data.label || '分组' : `${data.label || '分组'}（双击编辑名称）`"
+      @dblclick.stop="editLabel"
+      @keydown.enter.stop.prevent="editLabel">
       {{ data.label || "分组" }}
     </span>
     <button
@@ -36,12 +48,40 @@
 </template>
 
 <script setup lang="ts">
-import { inject, nextTick, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { inject, nextTick, onBeforeUnmount, computed, ref, shallowRef, watch } from "vue";
 import { useVueFlow, type GraphNode, type NodeProps } from "@vue-flow/core";
 import { ElMessage } from "element-plus";
 
 const props = withDefaults(defineProps<NodeProps & { readOnly?: boolean }>(), { readOnly: false });
 const flow = useVueFlow();
+
+/**
+ * 分组色相：同一分组名恒定，不同分组尽量分散。
+ * 用固定色板而不是直接 `hash % 360`——相邻色相在暗色画布上区分度很差，
+ * 拉开间隔才能一眼分辨哪几个节点属于哪一组。
+ */
+const GROUP_HUES = [12, 32, 48, 92, 150, 188, 214, 268, 318];
+const groupHue = computed(() => {
+  const label = String(props.data?.label ?? "分组");
+  let hash = 0;
+  for (let index = 0; index < label.length; index += 1) {
+    hash = (hash * 31 + label.charCodeAt(index)) >>> 0;
+  }
+  return GROUP_HUES[hash % GROUP_HUES.length];
+});
+
+/**
+ * 标题的**反向缩放**：VueFlow 缩放的是整个画布坐标系，节点里的 12px 会跟着一起缩。
+ * 缩到 10% 时标题只剩 1.2px，等于消失。这里按当前 zoom 反向补偿，
+ * 让标题在屏幕上始终是 12px——与 libtv 画布的行为一致（缩到 10% 仍能读组名）。
+ * 下限 0.08 防止极端缩放把标题放大到离谱的尺寸。
+ */
+const labelScaleStyle = computed(() => {
+  const zoom = flow.viewport.value?.zoom ?? 1;
+  const scale = 1 / Math.max(zoom, 0.08);
+  return { transform: `scale(${scale})` };
+});
+
 const batchHistory = inject<((action: () => Promise<void>) => Promise<void>) | undefined>("batchCanvasHistory", undefined);
 const editingLabel = ref(false);
 const labelDraft = ref("");
@@ -164,12 +204,18 @@ watch(
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  border: 1px solid var(--el-border-color);
+  /*
+   * 分组用「低透明度彩色底 + 同色描边」区分：颜色由 --groupHue 决定，
+   * 同一分组名恒定、不同分组分散。透明度足够低，不压住里面的节点内容；
+   * 又能让用户在缩小时一眼看出边界（libtv 画布也是这个思路）。
+   */
+  border: 1px solid hsl(var(--groupHue, 220) 45% 55% / 42%);
   border-radius: var(--el-border-radius-base);
-  background: color-mix(in srgb, var(--groupColor, var(--el-fill-color-light)) var(--groupOpacity, 25%), transparent);
+  background: hsl(var(--groupHue, 220) 55% 50% / 13%);
 
   &.selected {
-    border-color: color-mix(in srgb, var(--el-color-primary) 50%, var(--el-border-color));
+    border-color: hsl(var(--groupHue, 220) 60% 60% / 78%);
+    background: hsl(var(--groupHue, 220) 55% 50% / 19%);
   }
 
   &:hover,
@@ -178,30 +224,43 @@ watch(
     .resizeCorner { opacity: 1; }
   }
 
+  /*
+   * 标题做成实心色块徽章贴在分组左上角：缩略图状态下彩色块比纯文字更容易定位，
+   * 也符合 libtv 分组头的观感。transform-origin 定在左下，缩放补偿时不会跑位。
+   */
   .groupLabel,
   .groupLabelInput {
     position: absolute;
-    left: 0;
-    bottom: calc(100% + 8px);
-    height: 22px;
-    max-width: 100%;
-    line-height: 20px;
+    left: -1px;
+    bottom: calc(100% + 6px);
+    transform-origin: left bottom;
+    white-space: nowrap;
   }
 
   .groupLabel {
-    color: var(--el-text-color-secondary);
-    font-size: 12px;
-    user-select: none;
     display: inline-block;
+    /* 逻辑像素宽度：标题已用反向 scale 抵消画布缩放，这里不需要再跟视口关联 */
+    max-width: 320px;
+    padding: 3px 9px;
     overflow: hidden;
+    border-radius: var(--el-border-radius-small);
+    background: hsl(var(--groupHue, 220) 52% 42%);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+    letter-spacing: 0.01em;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    user-select: none;
+    cursor: default;
+
+    &.readonly { cursor: inherit; }
   }
 
   .groupLabelInput {
     box-sizing: border-box;
-    width: 100%;
-    padding: 0 3px;
+    min-width: 96px;
+    padding: 3px 8px;
     border: 1px solid var(--el-color-primary);
     border-radius: var(--el-border-radius-small);
     outline: none;
@@ -209,6 +268,8 @@ watch(
     color: var(--el-text-color-primary);
     font-family: inherit;
     font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
   }
 
   .resizeCorner {
