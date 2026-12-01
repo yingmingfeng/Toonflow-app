@@ -1,5 +1,12 @@
 本规范适用于整个仓库。
 
+## Git 分支与上游同步规范
+
+- 仓库使用 `origin` 跟踪上游官方仓库 `HBAI-Ltd/Toonflow-app`，使用 `fork` 跟踪个人 fork `yingmingfeng/Toonflow-app`；日常推送只允许到 `fork`，未经明确授权不得推送到 `origin`。
+- 个人主线为 `fork/master`，对应本地工作分支 `mainline`；上游镜像分支为 `fork/upstream-sync`，必须与 `origin/master` 保持逐提交一致且只读。
+- 上游更新先 `fetch origin` 并快进 `upstream-sync`（`--ff-only`），再分析变更并按需要 cherry-pick 到 `mainline`；禁止把个人提交写入 `upstream-sync`，禁止从 `mainline` 反向合并回 `upstream-sync`。
+- 已通过 cherry-pick 吸收的上游提交不再对 `mainline` 做全量 `git merge upstream-sync`；完整规则与操作命令见 [docs/policy/gitBranchSyncPolicy.md](docs/policy/gitBranchSyncPolicy.md)。
+
 ## 多租户开发规范
 
 - 涉及多租户的设计、开发、修复及迁移时，必须先读取 [.agent/multiTenantContext.md](.agent/multiTenantContext.md) 中的需求共识与交接说明，再遵循 [.agent/multiTenant.md](.agent/multiTenant.md) 中的开发规则；接手时不得仅凭当前局部任务重新解释产品目标。
